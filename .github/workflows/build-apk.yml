@@ -34,87 +34,64 @@ jobs:
       - name: Generate Android Platform
         run: flutter create . --platforms=android --org com.mealstorage
 
-      - name: Enable Android Core Library Desugaring
+      - name: Enable Core Library Desugaring
         shell: bash
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
 
-          groovy = Path("android/app/build.gradle")
-          kotlin = Path("android/app/build.gradle.kts")
+          path = Path("android/app/build.gradle.kts")
 
-          if kotlin.exists():
-              path = kotlin
-              compile_statement = "isCoreLibraryDesugaringEnabled = true"
-              dependency_statement = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
-          elif groovy.exists():
-              path = groovy
-              compile_statement = "isCoreLibraryDesugaringEnabled = true"
-              dependency_statement = "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
-          else:
-              raise SystemExit(
-                  "ERROR: Neither build.gradle nor build.gradle.kts was found."
-              )
+          if not path.exists():
+              raise SystemExit("ERROR: build.gradle.kts not found")
 
           content = path.read_text()
 
-          def update_block(text, name, statement, existing_pattern):
-              match = re.search(
-                  rf'(?m)^([ \t]*){name}\s*\{{',
-                  text
+          # Enable desugaring inside compileOptions.
+          if "isCoreLibraryDesugaringEnabled" not in content:
+              pattern = r'(compileOptions\s*\{)'
+              content, count = re.subn(
+                  pattern,
+                  r'\1\n        isCoreLibraryDesugaringEnabled = true',
+                  content,
+                  count=1
               )
+              if count == 0:
+                  raise SystemExit("ERROR: compileOptions block not found")
 
-              if not match:
-                  raise SystemExit(
-                      f"ERROR: Could not find {name} block in {path}"
+          # Add dependency inside dependencies block.
+          dependency = (
+              'coreLibraryDesugaring('
+              '"com.android.tools:desugar_jdk_libs:2.1.4")'
+          )
+
+          if "coreLibraryDesugaring" not in content:
+              pattern = r'(?m)^(\s*)dependencies\s*\{'
+              match = re.search(pattern, content)
+
+              if match:
+                  insertion = (
+                      match.group(0)
+                      + '\n    '
+                      + dependency
+                  )
+                  content = (
+                      content[:match.start()]
+                      + insertion
+                      + content[match.end():]
+                  )
+              else:
+                  # Add a dependencies block if the template has none.
+                  content += (
+                      '\n\ndependencies {\n'
+                      '    ' + dependency + '\n'
+                      '}\n'
                   )
 
-              opening = text.find("{", match.start())
-              depth = 0
-              closing = -1
-
-              for index in range(opening, len(text)):
-                  if text[index] == "{":
-                      depth += 1
-                  elif text[index] == "}":
-                      depth -= 1
-                      if depth == 0:
-                          closing = index
-                          break
-
-              if closing == -1:
-                  raise SystemExit(f"ERROR: Invalid {name} block")
-
-              block = text[opening:closing + 1]
-
-              if re.search(existing_pattern, block):
-                  print(f"{name}: setting already exists.")
-                  return text
-
-              indent = match.group(1) + "    "
-              insertion = "\n" + indent + statement + "\n"
-
-              print(f"{name}: setting added.")
-              return text[:closing] + insertion + text[closing:]
-
-          content = update_block(
-              content,
-              "compileOptions",
-              compile_statement,
-              r"isCoreLibraryDesugaringEnabled|coreLibraryDesugaringEnabled"
-          )
-
-          content = update_block(
-              content,
-              "dependencies",
-              dependency_statement,
-              r"coreLibraryDesugaring"
-          )
-
           path.write_text(content)
-
-          print(f"Updated Android Gradle file: {path}")
+          print("Desugaring configuration updated.")
+          print(content)
           PY
 
       - name: Install Dependencies
