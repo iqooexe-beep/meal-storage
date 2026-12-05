@@ -41,14 +41,25 @@ jobs:
           from pathlib import Path
           import re
 
-          path = Path("android/app/build.gradle")
+          groovy = Path("android/app/build.gradle")
+          kotlin = Path("android/app/build.gradle.kts")
 
-          if not path.exists():
-              raise SystemExit("ERROR: android/app/build.gradle not found")
+          if kotlin.exists():
+              path = kotlin
+              compile_statement = "isCoreLibraryDesugaringEnabled = true"
+              dependency_statement = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+          elif groovy.exists():
+              path = groovy
+              compile_statement = "isCoreLibraryDesugaringEnabled = true"
+              dependency_statement = "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
+          else:
+              raise SystemExit(
+                  "ERROR: Neither build.gradle nor build.gradle.kts was found."
+              )
 
           content = path.read_text()
 
-          def update_block(text, name, statement):
+          def update_block(text, name, statement, existing_pattern):
               match = re.search(
                   rf'(?m)^([ \t]*){name}\s*\{{',
                   text
@@ -56,7 +67,7 @@ jobs:
 
               if not match:
                   raise SystemExit(
-                      f"ERROR: Could not find {name} block in build.gradle"
+                      f"ERROR: Could not find {name} block in {path}"
                   )
 
               opening = text.find("{", match.start())
@@ -77,30 +88,33 @@ jobs:
 
               block = text[opening:closing + 1]
 
-              if statement.strip() in block:
+              if re.search(existing_pattern, block):
+                  print(f"{name}: setting already exists.")
                   return text
 
               indent = match.group(1) + "    "
               insertion = "\n" + indent + statement + "\n"
 
+              print(f"{name}: setting added.")
               return text[:closing] + insertion + text[closing:]
 
           content = update_block(
               content,
               "compileOptions",
-              "isCoreLibraryDesugaringEnabled = true"
+              compile_statement,
+              r"isCoreLibraryDesugaringEnabled|coreLibraryDesugaringEnabled"
           )
 
           content = update_block(
               content,
               "dependencies",
-              "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
+              dependency_statement,
+              r"coreLibraryDesugaring"
           )
 
           path.write_text(content)
 
-          print("Core library desugaring successfully enabled.")
-          print(path.read_text())
+          print(f"Updated Android Gradle file: {path}")
           PY
 
       - name: Install Dependencies
