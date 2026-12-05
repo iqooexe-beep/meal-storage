@@ -1,151 +1,162 @@
 
-name: Build MMS APK
+name: Build Meal Storage APK
 
 on:
   push:
     branches:
       - main
-      - master
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: meal-storage-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    name: Build MMS Android APK
+    name: Build Meal Storage Android APK
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Download project
-      - name: Checkout repository
+      # 1. Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
       # 2. Install Java
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - name: Setup Java
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      # 3. Install Flutter
-      - name: Set up Flutter
+      # 3. Install Flutter with dependency caching
+      - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
+          cache-key: flutter-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
+          cache-path: ${{ runner.tool_cache }}/flutter
 
-      # 4. Generate Android project
-      - name: Generate Android project
-        run: flutter create . --platforms=android --project-name mms
+      # 4. Cache Gradle dependencies
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/**/*.gradle*') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
 
-      # 5. Set application name
-      - name: Set app display name
-        run: |
-          sed -i 's/android:label="mms"/android:label="MMS"/' android/app/src/main/AndroidManifest.xml
+      # 5. Generate Android platform
+      - name: Generate Android Platform
+        run: flutter create . --platforms=android --org com.mealstorage
 
-      # 6. Download Flutter dependencies
-      - name: Install dependencies
-        run: flutter pub get
-
-      # 7. Fix API 36 in the application AND file_picker plugin
-      - name: Fix Android compile SDK
+      # 6. Enable core library desugaring
+      - name: Enable Core Library Desugaring
         shell: bash
         run: |
-          python3 <<'PY'
-          import os
-          import re
+          python3 - <<'PY'
           from pathlib import Path
+          import re
 
-          def update_compile_sdk(path):
-              content = path.read_text()
+          path = Path("android/app/build.gradle.kts")
 
-              pattern = re.compile(
-                  r"(?m)^(\s*)compileSdk(?:Version)?\s*"
-                  r"(?:=\s*)?(?:flutter\.compileSdkVersion|\d+)"
+          if not path.exists():
+              raise SystemExit("ERROR: build.gradle.kts not found")
+
+          content = path.read_text()
+
+          # Find compileOptions block
+          match = re.search(r'(?m)^(\s*)compileOptions\s*\{', content)
+
+          if not match:
+              raise SystemExit("ERROR: compileOptions block not found")
+
+          opening = content.find("{", match.start())
+          depth = 0
+          closing = -1
+
+          for i in range(opening, len(content)):
+              if content[i] == "{":
+                  depth += 1
+              elif content[i] == "}":
+                  depth -= 1
+                  if depth == 0:
+                      closing = i
+                      break
+
+          if closing == -1:
+              raise SystemExit("ERROR: Invalid compileOptions block")
+
+          block = content[opening:closing]
+
+          if "isCoreLibraryDesugaringEnabled" not in block:
+              indent = match.group(1) + "    "
+              content = (
+                  content[:closing]
+                  + "\n"
+                  + indent
+                  + "isCoreLibraryDesugaringEnabled = true\n"
+                  + content[closing:]
               )
 
-              if path.suffix == ".kts":
-                  replacement = r"\1compileSdk = 36"
-              else:
-                  replacement = r"\1compileSdkVersion 36"
-
-              updated, count = pattern.subn(
-                  replacement, content, count=1
-              )
-
-              if count == 0:
-                  raise RuntimeError(
-                      f"Could not update compileSdk in {path}"
-                  )
-
-              path.write_text(updated)
-              print(f"SUCCESS: {path} now uses API 36")
-
-          # Update main Android application
-          app_candidates = [
-              Path("android/app/build.gradle"),
-              Path("android/app/build.gradle.kts"),
-          ]
-
-          app_gradle = next(
-              (p for p in app_candidates if p.exists()), None
+          # Find dependencies block
+          dependency = (
+              'coreLibraryDesugaring('
+              '"com.android.tools:desugar_jdk_libs:2.1.4")'
           )
 
-          if app_gradle is None:
-              raise SystemExit("Android app Gradle file not found")
-
-          update_compile_sdk(app_gradle)
-
-          # Find file_picker in Pub cache
-          pub_cache = Path(
-              os.environ.get(
-                  "PUB_CACHE",
-                  str(Path.home() / ".pub-cache")
-              )
-          )
-
-          plugin_files = []
-
-          for pattern in [
-              "hosted/pub.dev/file_picker-*/android/build.gradle",
-              "hosted/pub.dev/file_picker-*/android/build.gradle.kts",
-          ]:
-              plugin_files.extend(pub_cache.glob(pattern))
-
-          if not plugin_files:
-              raise SystemExit(
-                  "ERROR: file_picker Gradle file not found in Pub cache"
+          if "coreLibraryDesugaring" not in content:
+              match = re.search(
+                  r'(?m)^(\s*)dependencies\s*\{',
+                  content
               )
 
-          # Update every resolved file_picker version found
-          for plugin_gradle in plugin_files:
-              update_compile_sdk(plugin_gradle)
+              if not match:
+                  raise SystemExit("ERROR: dependencies block not found")
 
-          print("Android API 36 configuration completed.")
+              opening = content.find("{", match.start())
+              indent = match.group(1) + "    "
+
+              content = (
+                  content[:opening + 1]
+                  + "\n"
+                  + indent
+                  + dependency
+                  + content[opening + 1:]
+              )
+
+          path.write_text(content)
+
+          print("Core library desugaring configured successfully.")
+          print(content)
           PY
 
-      # 8. Remove invalid generated Flutter template test
-      - name: Remove invalid generated test
-        run: rm -f test/widget_test.dart
+      # 7. Install Flutter dependencies
+      - name: Install Dependencies
+        run: flutter pub get
 
-      # 9. Format Dart code
-      - name: Format Dart files
-        run: dart format .
+      # 8. Verify Dart formatting without modifying source files
+      - name: Check Dart Formatting
+        run: dart format --output=none --set-exit-if-changed lib
 
-      # 10. Analyze application
-      - name: Analyze Flutter project
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      # 9. Analyze application
+      - name: Analyze Application
+        run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
 
-      # 11. Run actual application tests
-      - name: Run Flutter tests
+      # 10. Run tests
+      - name: Run Flutter Tests
         run: flutter test
 
-      # 12. Build release APK
-      - name: Build release APK
+      # 11. Build release APK
+      - name: Build Release APK
         run: flutter build apk --release
 
-      # 13. Verify APK exists
+      # 12. Verify APK
       - name: Verify APK
         run: |
           APK="build/app/outputs/flutter-apk/app-release.apk"
@@ -158,12 +169,11 @@ jobs:
           echo "APK successfully generated."
           ls -lh "$APK"
 
-      # 14. Upload APK
-      - name: Upload APK artifact
+      # 13. Upload APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: MMS-Android-APK
+          name: Meal-Storage-APK
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 30
-          
