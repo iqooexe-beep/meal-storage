@@ -34,16 +34,85 @@ jobs:
       - name: Generate Android Platform
         run: flutter create . --platforms=android --org com.mealstorage
 
+      - name: Enable Android Core Library Desugaring
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("android/app/build.gradle")
+
+          if not path.exists():
+              raise SystemExit("ERROR: android/app/build.gradle not found")
+
+          content = path.read_text()
+
+          def update_block(text, name, statement):
+              match = re.search(
+                  rf'(?m)^([ \t]*){name}\s*\{{',
+                  text
+              )
+
+              if not match:
+                  raise SystemExit(
+                      f"ERROR: Could not find {name} block in build.gradle"
+                  )
+
+              opening = text.find("{", match.start())
+              depth = 0
+              closing = -1
+
+              for index in range(opening, len(text)):
+                  if text[index] == "{":
+                      depth += 1
+                  elif text[index] == "}":
+                      depth -= 1
+                      if depth == 0:
+                          closing = index
+                          break
+
+              if closing == -1:
+                  raise SystemExit(f"ERROR: Invalid {name} block")
+
+              block = text[opening:closing + 1]
+
+              if statement.strip() in block:
+                  return text
+
+              indent = match.group(1) + "    "
+              insertion = "\n" + indent + statement + "\n"
+
+              return text[:closing] + insertion + text[closing:]
+
+          content = update_block(
+              content,
+              "compileOptions",
+              "isCoreLibraryDesugaringEnabled = true"
+          )
+
+          content = update_block(
+              content,
+              "dependencies",
+              "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
+          )
+
+          path.write_text(content)
+
+          print("Core library desugaring successfully enabled.")
+          print(path.read_text())
+          PY
+
       - name: Install Dependencies
         run: flutter pub get
 
-      - name: Analyze Application Code
+      - name: Analyze Application
         run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
 
       - name: Build Release APK
         run: flutter build apk --release
 
-      - name: Upload APK Artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Meal-Storage-APK
