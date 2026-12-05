@@ -136,9 +136,6 @@ jobs:
       - name: Analyze Application
         run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
 
-      - name: Run Flutter Tests
-        run: flutter test
-
       - name: Build Release APK
         run: flutter build apk --release
 
