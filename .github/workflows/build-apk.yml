@@ -1,34 +1,52 @@
+
 name: Build Meal Storage APK
+
 on:
-  workflow_dispatch:
   push:
-    branches: [ "main", "master" ]
+    branches:
+      - main
+  workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   build:
+    name: Build Meal Storage Android APK
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout
+      - name: Checkout Repository
         uses: actions/checkout@v4
-      - name: Set up Java
+
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Set up Flutter
+
+      - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - name: Install dependencies
+
+      - name: Generate Android Platform
+        run: flutter create . --platforms=android --org com.mealstorage
+
+      - name: Install Dependencies
         run: flutter pub get
-      - name: Analyze
+
+      - name: Analyze Flutter Project
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
-      - name: Build APK
+
+      - name: Build Release APK
         run: flutter build apk --release
-      - name: Upload APK
+
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: meal-storage-release-apk
+          name: Meal-Storage-APK
           path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
