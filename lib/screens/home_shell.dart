@@ -15,9 +15,9 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  // Dashboard is the landing page; only Stock and Today appear in the bottom bar.
+  // Dashboard is Home; bottom navigation is Home, Today, and Stocks.
   int page = 0;
-  static const _titles = ['Dashboard', 'Stocks', "Today's Meal", 'Selector', 'Meal History'];
+  static const _titles = ['Home', 'Stocks', 'Today', 'Meal Selector', 'Meal History'];
   late List<Widget> _pages;
 
   @override
@@ -51,7 +51,7 @@ class _HomeShellState extends State<HomeShell> {
       appBar: AppBar(
         leading: Builder(builder: (drawerContext) => IconButton(
           tooltip: 'Open navigation',
-          icon: const Icon(Icons.more_vert_rounded),
+          icon: const Icon(Icons.menu_rounded),
           onPressed: () => Scaffold.of(drawerContext).openDrawer(),
         )),
         title: Text(_titles[page], style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: .2)),
@@ -151,9 +151,11 @@ class _HomeShellState extends State<HomeShell> {
         boxShadow: [BoxShadow(color: scheme.primary.withOpacity(.10), blurRadius: 20, offset: const Offset(0, -5))],
       ),
       child: Row(children: [
+        _bottomItem(context, icon: Icons.home_rounded, label: 'Home', index: 0),
+        const SizedBox(width: 8),
+        _bottomItem(context, icon: Icons.restaurant_rounded, label: 'Today', index: 2),
+        const SizedBox(width: 8),
         _bottomItem(context, icon: Icons.inventory_2_rounded, label: 'Stocks', index: 1),
-        const SizedBox(width: 10),
-        _bottomItem(context, icon: Icons.restaurant_rounded, label: "Today's Meal", index: 2),
       ]),
     );
   }

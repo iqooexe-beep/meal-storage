@@ -40,19 +40,36 @@ class _DashboardScreenState extends State<DashboardScreen> {
             boxShadow: [BoxShadow(color: const Color(0xFF00D9FF).withOpacity(.20), blurRadius: 26, offset: const Offset(0, 9))],
             border: Border.all(color: const Color(0xFF00D9FF).withOpacity(.42)),
           ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [const Icon(Icons.waves_rounded, color: Color(0xFF72E8FF)), const SizedBox(width: 8), Text('SMART OVERVIEW', style: TextStyle(color: Colors.white.withOpacity(.72), fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.5))]),
-            const SizedBox(height: 15),
-            const Text('Kitchen control\ncenter.', style: TextStyle(color: Colors.white, fontSize: 28, height: 1.08, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 9),
-            Text(DateFormat('EEEE, dd MMMM yyyy').format(DateTime.now()), style: const TextStyle(color: Color(0xFFB5D7E2), fontSize: 12)),
-            const SizedBox(height: 18),
-            Row(children: [
-              Expanded(child: _heroMetric('TOTAL STOCK', '$stock', 'pieces', Icons.inventory_2_rounded)),
-              Container(width: 1, height: 48, color: Colors.white.withOpacity(.18)),
-              Expanded(child: _heroMetric("TODAY'S RECORDS", '$mealCount', 'entries', Icons.restaurant_rounded)),
-            ]),
-          ]),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'OVERVIEW',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.2,
+                ),
+              ),
+              const SizedBox(height: 7),
+              Text(
+                DateFormat('EEEE, dd MMMM yyyy').format(DateTime.now()),
+                style: const TextStyle(
+                  color: Color(0xFFB5D7E2),
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(child: _heroMetric('TOTAL STOCK', '$stock', 'pieces', Icons.inventory_2_rounded)),
+                  Container(width: 1, height: 48, color: Colors.white.withOpacity(.18)),
+                  Expanded(child: _heroMetric("TODAY'S RECORDS", '$mealCount', 'entries', Icons.restaurant_rounded)),
+                ],
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 19),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -68,7 +85,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         const SizedBox(height: 19),
         Text('Stock forecast', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900)),
         const SizedBox(height: 12),
-        _forecastCard(context, depletion, bazar),
+        _forecastCards(context, depletion, bazar),
         const SizedBox(height: 19),
         Container(
           padding: const EdgeInsets.all(16),
@@ -90,24 +107,169 @@ class _DashboardScreenState extends State<DashboardScreen> {
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Container(width: 37, height: 37, decoration: BoxDecoration(color: accent.withOpacity(.13), borderRadius: BorderRadius.circular(12)), child: Icon(icon, color: accent)), const SizedBox(height: 14), Text(label, style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor, fontWeight: FontWeight.w700)), const SizedBox(height: 3), Text(value, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: accent)), Text(unit, style: TextStyle(fontSize: 10, color: Theme.of(context).hintColor))]),
   );
 
-  Widget _forecastCard(BuildContext context, DateTime depletion, DateTime bazar) {
+  Widget _forecastCards(BuildContext context, DateTime depletion, DateTime bazar) {
+    final remainingDays = average > 0 ? (stock / average).floor() : 0;
+    final progress = average > 0 ? (stock / (average * 7)).clamp(0.0, 1.0).toDouble() : 0.0;
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(17),
-      decoration: BoxDecoration(color: Theme.of(context).cardColor, borderRadius: BorderRadius.circular(21), border: Border.all(color: scheme.secondary.withOpacity(.38)), boxShadow: [BoxShadow(color: scheme.secondary.withOpacity(.14), blurRadius: 20, offset: const Offset(0, 5))]),
-      child: Column(children: [
-        _dateRow(context, 'Expected stock depletion', depletion, Icons.hourglass_bottom_rounded),
-        Padding(padding: const EdgeInsets.symmetric(vertical: 11), child: Divider(color: scheme.primary.withOpacity(.16), height: 1)),
-        _dateRow(context, 'Suggested Bazar date', bazar, Icons.shopping_basket_rounded),
-        const SizedBox(height: 10),
-        Align(alignment: Alignment.centerLeft, child: Text('Estimate based on your daily average.', style: TextStyle(fontSize: 10, color: Theme.of(context).hintColor))),
-        const SizedBox(height: 12),
-        Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: editAverage, icon: const Icon(Icons.edit_rounded, size: 16), label: const Text('Edit daily average'))),
-      ]),
+
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _forecastTile(
+                context,
+                title: 'Expected depletion',
+                value: DateFormat('dd MMM').format(depletion),
+                subtitle: remainingDays <= 0
+                    ? 'Stock may run out today'
+                    : '$remainingDays ${remainingDays == 1 ? 'day' : 'days'} remaining',
+                icon: Icons.hourglass_bottom_rounded,
+                accent: const Color(0xFFFF718A),
+              ),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: _forecastTile(
+                context,
+                title: 'Suggested bazar',
+                value: DateFormat('dd MMM').format(bazar),
+                subtitle: DateFormat('EEEE').format(bazar),
+                icon: Icons.shopping_basket_rounded,
+                accent: const Color(0xFF42DDB0),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 13),
+        Container(
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
+            borderRadius: BorderRadius.circular(19),
+            border: Border.all(color: scheme.primary.withOpacity(.25)),
+            boxShadow: [
+              BoxShadow(
+                color: scheme.primary.withOpacity(.10),
+                blurRadius: 16,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Stock availability',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                  ),
+                  Text(
+                    '$stock pieces',
+                    style: TextStyle(
+                      color: scheme.primary,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 9,
+                  backgroundColor: scheme.primary.withOpacity(.10),
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    stock < average * 2
+                        ? const Color(0xFFFF718A)
+                        : const Color(0xFF42DDB0),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Estimated coverage against a 7-day stock target.',
+                style: TextStyle(
+                  fontSize: 10,
+                  color: Theme.of(context).hintColor,
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: editAverage,
+                  icon: const Icon(Icons.edit_rounded, size: 15),
+                  label: const Text('Edit daily average'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
-  Widget _dateRow(BuildContext context, String label, DateTime date, IconData icon) => Row(children: [Icon(icon, size: 19, color: Theme.of(context).colorScheme.primary), const SizedBox(width: 10), Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12))), Text(DateFormat('dd MMM yyyy').format(date), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12))]);
+  Widget _forecastTile(
+    BuildContext context, {
+    required String title,
+    required String value,
+    required String subtitle,
+    required IconData icon,
+    required Color accent,
+  }) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 142),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(19),
+        border: Border.all(color: accent.withOpacity(.42)),
+        boxShadow: [
+          BoxShadow(
+            color: accent.withOpacity(.13),
+            blurRadius: 17,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: accent, size: 21),
+          const SizedBox(height: 11),
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 10,
+              color: Theme.of(context).hintColor,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 19,
+              color: accent,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            style: TextStyle(
+              fontSize: 10,
+              color: Theme.of(context).hintColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Future<void> editAverage() async {
     final c = TextEditingController(text: '$average');
