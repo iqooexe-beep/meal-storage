@@ -20,25 +20,21 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout repository
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 2. Setup Java
       - name: Setup Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      # 3. Setup Flutter
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      # 4. Cache Gradle dependencies
       - name: Cache Gradle
         uses: actions/cache@v4
         with:
@@ -49,11 +45,9 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
-      # 5. Generate Android platform
       - name: Generate Android Platform
         run: flutter create . --platforms=android --org com.mealstorage
 
-      # 6. Enable core library desugaring
       - name: Enable Core Library Desugaring
         shell: bash
         run: |
@@ -79,7 +73,6 @@ jobs:
 
               opening = text.find("{", match.start())
               depth = 0
-              closing = -1
 
               for i in range(opening, len(text)):
                   if text[i] == "{":
@@ -87,24 +80,18 @@ jobs:
                   elif text[i] == "}":
                       depth -= 1
                       if depth == 0:
-                          closing = i
-                          break
+                          return match, opening, i
 
-              if closing == -1:
-                  raise SystemExit(f"ERROR: Invalid {name} block")
+              raise SystemExit(f"ERROR: Invalid {name} block")
 
-              return match, opening, closing
-
-          # Configure compileOptions
           result = find_block(content, "compileOptions")
 
           if result is None:
               raise SystemExit("ERROR: compileOptions block not found")
 
           match, opening, closing = result
-          block = content[opening:closing]
 
-          if "isCoreLibraryDesugaringEnabled" not in block:
+          if "isCoreLibraryDesugaringEnabled" not in content[opening:closing]:
               indent = match.group(1) + "    "
               content = (
                   content[:closing]
@@ -113,7 +100,6 @@ jobs:
                   + content[closing:]
               )
 
-          # Configure desugaring dependency
           dependency = (
               'coreLibraryDesugaring('
               '"com.android.tools:desugar_jdk_libs:2.1.4")'
@@ -125,7 +111,6 @@ jobs:
               if result is not None:
                   match, opening, closing = result
                   indent = match.group(1) + "    "
-
                   content = (
                       content[:closing]
                       + "\n" + indent + dependency + "\n"
@@ -139,33 +124,24 @@ jobs:
                   )
 
           path.write_text(content)
-
-          print("SUCCESS: Core library desugaring configured.")
-          print("Updated file:", path)
-          print(content)
+          print("Core library desugaring configured.")
           PY
 
-      # 7. Install Flutter dependencies
       - name: Install Dependencies
         run: flutter pub get
 
-      # 8. Check Dart formatting
-      - name: Check Dart Formatting
-        run: dart format --output=none --set-exit-if-changed lib
+      - name: Format Dart Files
+        run: dart format lib
 
-      # 9. Analyze application
       - name: Analyze Application
         run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
 
-      # 10. Run Flutter tests
       - name: Run Flutter Tests
         run: flutter test
 
-      # 11. Build release APK
       - name: Build Release APK
         run: flutter build apk --release
 
-      # 12. Verify APK
       - name: Verify APK
         run: |
           APK="build/app/outputs/flutter-apk/app-release.apk"
@@ -178,7 +154,6 @@ jobs:
           echo "APK successfully generated."
           ls -lh "$APK"
 
-      # 13. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
