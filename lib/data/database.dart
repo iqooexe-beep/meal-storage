@@ -164,6 +164,15 @@ class AppDatabase {
   Future<void> setDailyAverage(int value) async => (await db).insert(
     'settings', {'key':'daily_average','value':'$value'},
     conflictAlgorithm:ConflictAlgorithm.replace);
+
+  Future<String?> getSetting(String key) async {
+    final rows = await (await db).query('settings', where: 'key=?', whereArgs: [key], limit: 1);
+    return rows.isEmpty ? null : rows.first['value'] as String;
+  }
+
+  Future<void> setSetting(String key, String value) async => (await db).insert(
+    'settings', {'key': key, 'value': value},
+    conflictAlgorithm: ConflictAlgorithm.replace);
   Future<List<Map<String,Object?>>> stockHistory() async =>
       (await db).query('stock_history',orderBy:'id DESC',limit:200);
 }
